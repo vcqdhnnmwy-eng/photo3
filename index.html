@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AR 拍照 App</title>
+<style>
+body{margin:0;font-family:-apple-system,system-ui;background:#0a0f18;color:#fff;display:flex;flex-direction:column;align-items:center;padding:10px;min-height:100vh;}
+#ui{width:100%;max-width:600px;margin:10px auto;text-align:center;}
+button,input{padding:10px 14px;margin:6px;border-radius:8px;border:none;font-size:16px;}
+#log{white-space:pre-wrap;background:#111;padding:8px;border-radius:8px;margin-top:8px;font-size:14px;}
+</style>
+</head>
+<body>
+<div id="ui">
+  <input type="text" id="redeemCode" placeholder="输入兑换码">
+  <button id="redeemBtn">兑换模型</button>
+  <button id="captureBtn">📸 拍照保存</button>
+  <div id="log">日志信息：</div>
+</div>
+
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.155.0/build/three.module.js';
+import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.155.0/examples/jsm/loaders/GLTFLoader.js';
+
+const logEl = document.getElementById('log');
+const log = msg => logEl.textContent += '\n' + msg;
+const redeemCodeInput = document.getElementById('redeemCode');
+const redeemBtn = document.getElementById('redeemBtn');
+const captureBtn = document.getElementById('captureBtn');
+
+const codeMap = {
+  'ABC123':'https://threejs.org/examples/models/gltf/DamagedHelmet/glTF/DamagedHelmet.gltf',
+  'XYZ789':'https://threejs.org/examples/models/gltf/Flamingo.glb'
+};
+
+let modelLibrary = JSON.parse(localStorage.getItem('modelLibrary')||'[]');
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(70, window.innerWidth/window.innerHeight, 0.01, 1000);
+const renderer = new THREE.WebGLRenderer({antialias:true,alpha:true});
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.xr.enabled = true;
+document.body.appendChild(renderer.domElement);
+
+const light = new THREE.HemisphereLight(0xffffff,0x444444,1);
+scene.add(light);
+
+const loader = new GLTFLoader();
+
+function loadModel(url){
+    loader.load(url, gltf=>{
+        const model = gltf.scene;
+        model.position.set(0,0,-1);
+        model.scale.set(0.5,0.5,0.5);
+        scene.add(model);
+        log('✅ 模型加载完成：'+url);
+    }, undefined, e=>log('❌ 模型加载失败：'+e.message));
+}
+
+modelLibrary.forEach(loadModel);
+
+redeemBtn.onclick = ()=>{
+    const code = redeemCodeInput.value.trim();
+    if(codeMap[code]){
+        if(!modelLibrary.includes(codeMap[code])){
+            modelLibrary.push(codeMap[code]);
+            localStorage.setItem('modelLibrary',JSON.stringify(modelLibrary));
+            loadModel(codeMap[code]);
+            log('🎉 兑换成功，模型已添加');
+        } else log('⚠️ 模型已在库中');
+    } else log('❌ 兑换码无效');
+};
+
+captureBtn.onclick = ()=>{
+    const canvas = document.createElement('canvas');
+    canvas.width = renderer.domElement.width;
+    canvas.height = renderer.domElement.height;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(renderer.domElement,0,0,canvas.width,canvas.height);
+    const dataUrl = canvas.toDataURL('image/jpeg',0.9);
+
+    const a = document.createElement('a');
+    a.href = dataUrl;
+    a.download = `photo_${Date.now()}.jpg`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    log('📸 拍照完成，Safari 可保存到相册');
+};
+
+function animate(){
+    renderer.setAnimationLoop(()=>{
+        renderer.render(scene,camera);
+    });
+}
+animate();
+
+window.addEventListener('resize',()=>{
+    camera.aspect = window.innerWidth/window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+</body>
+</html>
